@@ -6,7 +6,6 @@
     <title>LocalFLLM</title>
     
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/marked@18.0.9/lib/marked.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.9/purify.min.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
@@ -76,7 +75,7 @@
         .modal-backdrop.active { display: flex; }
 
         .typing-cursor::after {
-            content: '▋';
+            content: '\258B';
             animation: blink 1s step-start infinite;
             color: #3b82f6;
             margin-left: 4px;
@@ -86,8 +85,8 @@
 </head>
 <body class="bg-[#131314] text-gray-200 flex h-screen overflow-hidden font-sans selection:bg-blue-500/30">
 
+    <!-- Sidebar -->
     <div class="w-80 bg-[#1e1e20] border-r border-[#444746] flex flex-col flex-shrink-0 relative z-20">
-        
         <div class="p-5 border-b border-[#444746]">
             <h2 class="text-xl font-semibold text-white flex items-center gap-2">
                 <i data-lucide="bot"></i> LocalFLLM
@@ -115,7 +114,8 @@
                     </div>
                     <div>
                         <label class="text-[10px] text-gray-400 mb-1 block">Model</label>
-                        <input type="text" id="model-name" class="w-full bg-[#131314] border border-[#444746] rounded px-2 py-1.5 text-xs focus:outline-none focus:border-blue-500 transition-colors">
+                        <input type="text" id="model-name" list="model-list" class="w-full bg-[#131314] border border-[#444746] rounded px-2 py-1.5 text-xs focus:outline-none focus:border-blue-500 transition-colors">
+                        <datalist id="model-list"></datalist>
                     </div>
                     <div>
                         <label class="text-[10px] text-gray-400 mb-1 block flex justify-between">
@@ -137,6 +137,10 @@
                             <input type="checkbox" id="toggle-thinking" class="rounded bg-[#131314] border-[#444746] text-indigo-500 focus:ring-0 cursor-pointer w-4 h-4">
                             <span class="group-hover:text-white transition-colors">Request Thinking (Reasoning)</span>
                         </label>
+                        <label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer group" title="Allow the model to call local functions (e.g. get current time).">
+                            <input type="checkbox" id="toggle-tools" class="rounded bg-[#131314] border-[#444746] text-emerald-500 focus:ring-0 cursor-pointer w-4 h-4">
+                            <span class="group-hover:text-white transition-colors">Enable Tools (Function Calling)</span>
+                        </label>
                     </div>
                 </div>
             </details>
@@ -154,6 +158,7 @@
         </div>
     </div>
 
+    <!-- Chat Container -->
     <div class="flex-1 flex flex-col h-full bg-[#0e0e0f] relative">
         <div class="px-6 py-4 border-b border-[#444746] bg-[#0e0e0f]/95 backdrop-blur-md z-10 flex justify-between items-center shadow-sm">
             <div class="flex flex-col">
@@ -176,8 +181,7 @@
             </div>
         </div>
         
-        <div id="chat-messages" class="flex-1 overflow-y-auto p-4 flex flex-col scroll-smooth pb-32">
-        </div>
+        <div id="chat-messages" class="flex-1 overflow-y-auto p-4 flex flex-col scroll-smooth pb-32"></div>
 
         <div class="p-4 bg-[#0e0e0f] border-t border-[#444746]/50 absolute bottom-0 w-full backdrop-blur-sm">
             <div class="max-w-4xl mx-auto relative flex items-end gap-3 bg-[#1e1e20] rounded-2xl border border-[#444746] p-2 focus-within:border-blue-500/50 focus-within:ring-4 focus-within:ring-blue-500/10 transition-all shadow-xl">
@@ -189,13 +193,13 @@
         </div>
     </div>
 
+    <!-- Modals -->
     <div id="meta-modal" class="modal-backdrop">
         <div class="bg-[#1e1e20] border border-[#444746] rounded-2xl p-6 w-96 shadow-2xl transform transition-all scale-100">
             <div class="flex items-center gap-2 mb-5 text-white">
                 <i data-lucide="file-edit" class="w-5 h-5 text-blue-400"></i>
                 <h3 class="text-lg font-semibold">Chat Details</h3>
             </div>
-            
             <div class="flex flex-col gap-4 mb-6">
                 <div>
                     <label class="text-xs text-gray-400 mb-1.5 block font-medium">Conversation Title</label>
@@ -206,7 +210,6 @@
                     <textarea id="modal-desc" rows="3" class="w-full bg-[#131314] border border-[#444746] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500 text-white resize-none transition-colors"></textarea>
                 </div>
             </div>
-            
             <div class="flex justify-end gap-3">
                 <button id="modal-cancel" class="px-4 py-2 rounded-lg text-sm text-gray-300 hover:bg-white/10 transition-colors font-medium">Cancel</button>
                 <button id="modal-save" class="px-4 py-2 rounded-lg text-sm bg-blue-600 hover:bg-blue-500 text-white transition-colors font-medium shadow-lg shadow-blue-900/20">Save Changes</button>
@@ -216,15 +219,57 @@
 
     <script>
         lucide.createIcons();
-        marked.setOptions({
-            breaks: true,
-            gfm: true,
-            highlight: function (code, lang) {
-                const language = hljs.getLanguage(lang) ? lang : 'plaintext';
-                return hljs.highlight(code, { language }).value;
-            }
-        });
+        
+        // --- Web Worker Setup for High Performance Markdown Parsing ---
+        const workerScript = `
+            importScripts(
+                'https://cdn.jsdelivr.net/npm/marked@18.0.9/lib/marked.umd.min.js',
+                'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js'
+            );
 
+            marked.setOptions({
+                breaks: true,
+                gfm: true,
+                highlight: function (code, lang) {
+                    const language = hljs.getLanguage(lang) ? lang : 'plaintext';
+                    return hljs.highlight(code, { language }).value;
+                }
+            });
+
+            self.onmessage = function(e) {
+                const { id, content } = e.data;
+                try {
+                    const html = marked.parse(content || '');
+                    self.postMessage({ id, html });
+                } catch (err) {
+                    self.postMessage({ id, html: '<p>Error parsing markdown</p>' });
+                }
+            };
+        `;
+        const workerBlob = new Blob([workerScript], { type: 'application/javascript' });
+        const markdownWorker = new Worker(URL.createObjectURL(workerBlob));
+
+        let workerTaskCount = 0;
+        const pendingResolves = new Map();
+
+        markdownWorker.onmessage = function(e) {
+            const { id, html } = e.data;
+            if (pendingResolves.has(id)) {
+                pendingResolves.get(id)(html);
+                pendingResolves.delete(id);
+            }
+        };
+
+        function parseMarkdownAsync(content) {
+            if (!content) return Promise.resolve('');
+            return new Promise(resolve => {
+                const id = ++workerTaskCount;
+                pendingResolves.set(id, resolve);
+                markdownWorker.postMessage({ id, content });
+            });
+        }
+
+        // --- Core Utilities ---
         function getBrowserFingerprintKey() {
             const str = navigator.userAgent + navigator.language + screen.colorDepth + screen.height;
             return CryptoJS.SHA256(str).toString();
@@ -262,6 +307,7 @@
                     authHeaderEncrypted: '',
                     stream: true,
                     includeThinking: false, 
+                    useTools: false,
                     messages: [],
                     options: { temperature: 0.7, num_ctx: 8192 }
                 }
@@ -274,6 +320,7 @@
         let useIndexedDB = !!window.indexedDB;
         let abortController = null;
 
+        // --- IndexedDB ---
         const dbName = 'LocalFLLMDB';
         const storeName = 'conversations';
         let db;
@@ -334,6 +381,7 @@
             });
         }
 
+        // --- DOM Elements ---
         const elements = {
             chatContainer: document.getElementById('chat-messages'),
             userInput: document.getElementById('user-input'),
@@ -345,6 +393,7 @@
             tempVal: document.getElementById('temp-val'),
             toggleStream: document.getElementById('toggle-stream'),
             toggleThinking: document.getElementById('toggle-thinking'),
+            toggleTools: document.getElementById('toggle-tools'),
             historyList: document.getElementById('history-list'),
             newChatBtn: document.getElementById('new-chat-btn'),
             titleDisplay: document.getElementById('current-chat-title'),
@@ -365,6 +414,7 @@
                 else if (prop === 'authHeaderEncrypted') activeChat.state.authHeaderEncrypted = encryptData(val);
                 else if (prop === 'stream') activeChat.state.stream = val;
                 else if (prop === 'includeThinking') activeChat.state.includeThinking = val;
+                else if (prop === 'useTools') activeChat.state.useTools = val;
                 else activeChat.state[prop] = val;
                 if(prop === 'temperature') elements.tempVal.textContent = val;
                 saveChatToDB(activeChat);
@@ -385,6 +435,11 @@
             activeChat.state.includeThinking = e.target.checked;
             saveChatToDB(activeChat);
         });
+        
+        elements.toggleTools.addEventListener('change', (e) => {
+            activeChat.state.useTools = e.target.checked;
+            saveChatToDB(activeChat);
+        });
 
         function syncConfigUIToState() {
             elements.serverUrl.value = activeChat.state.serverUrl || 'http://127.0.0.1:11434/api/chat';
@@ -394,6 +449,7 @@
             elements.tempVal.textContent = elements.temperature.value;
             elements.toggleStream.checked = activeChat.state.stream !== false;
             elements.toggleThinking.checked = !!activeChat.state.includeThinking;
+            if(elements.toggleTools) elements.toggleTools.checked = !!activeChat.state.useTools;
         }
 
         function setStatus(text, type = 'normal') {
@@ -415,81 +471,227 @@
             return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
         }
 
-        function parseThinkingAndContent(rawContent) {
-            let thinking = '';
-            let content = rawContent;
-            
-            const thinkMatch = rawContent.match(/<think>([\s\S]*?)<\/think>/);
-            if (thinkMatch) {
-                thinking = thinkMatch[1].trim();
-                content = rawContent.replace(/<think>[\s\S]*?<\/think>/, '').trim();
-            } else {
-                const openThinkMatch = rawContent.match(/<think>([\s\S]*)$/);
-                if (openThinkMatch && !rawContent.includes('</think>')) {
-                    thinking = openThinkMatch[1].trim();
-                    content = rawContent.replace(/<think>[\s\S]*$/, '').trim();
+        function parseThink(text) {
+            let thinking = "";
+            let content = "";
+            let isThinking = false;
+            let i = 0;
+
+            while (i < text.length) {
+                if (!isThinking) {
+                    let openIdx = text.indexOf("<think>", i);
+                    if (openIdx !== -1) {
+                        content += text.substring(i, openIdx);
+                        isThinking = true;
+                        i = openIdx + 7;
+                    } else {
+                        content += text.substring(i);
+                        break;
+                    }
+                } else {
+                    let closeIdx = text.indexOf("</think>", i);
+                    if (closeIdx !== -1) {
+                        thinking += (thinking ? '\n\n' : '') + text.substring(i, closeIdx).trim();
+                        isThinking = false;
+                        i = closeIdx + 8;
+                    } else {
+                        thinking += (thinking ? '\n\n' : '') + text.substring(i).trim();
+                        break;
+                    }
                 }
             }
-            return { thinking, content };
+            content = content.replace(/<\/?think>/g, '').trim();
+            return { thinking: thinking.trim(), content: content };
         }
 
-        function buildMessageHTML(msg, isTyping = false) {
+        async function fetchModels() {
+            try {
+                const chatUrl = elements.serverUrl.value;
+                if (!chatUrl.includes('/api/chat')) return;
+                const tagsUrl = chatUrl.replace(/\/api\/chat$/, '/api/tags');
+                
+                const headers = {};
+                const authKey = decryptData(activeChat.state.authHeaderEncrypted);
+                if (authKey) headers['Authorization'] = authKey;
+
+                const res = await fetch(tagsUrl, { headers });
+                if (res.ok) {
+                    const data = await res.json();
+                    const datalist = document.getElementById('model-list');
+                    datalist.innerHTML = '';
+                    if (data.models && Array.isArray(data.models)) {
+                        data.models.forEach(m => {
+                            const opt = document.createElement('option');
+                            opt.value = m.name;
+                            datalist.appendChild(opt);
+                        });
+                    }
+                }
+            } catch (e) {
+                console.warn("Could not fetch models for autocomplete:", e);
+            }
+        }
+        elements.serverUrl.addEventListener('blur', fetchModels);
+
+        // --- Fast UI Rendering Pipeline ---
+        let activeMessageNodes = null;
+
+        async function appendSingleMessageUI(msg, idx, isTyping = false) {
             const isUser = msg.role === 'user';
-            const avatarIcon = isUser ? 'user' : 'bot';
-            const avatarColor = isUser ? 'bg-blue-600 shadow-blue-900/50' : 'bg-emerald-600 shadow-emerald-900/50';
-            const nameLabel = isUser ? 'You' : (activeChat.state.model || 'AI');
+            const isTool = msg.role === 'tool';
+            const avatarIcon = isUser ? 'user' : (isTool ? 'wrench' : 'bot');
+            const avatarColor = isUser ? 'bg-blue-600 shadow-blue-900/50' : (isTool ? 'bg-slate-700 shadow-slate-900/50' : 'bg-emerald-600 shadow-emerald-900/50');
+            const nameLabel = isUser ? 'You' : (isTool ? 'System Tool' : (activeChat.state.model || 'AI'));
             const bgClass = isUser ? 'bg-white/5 rounded-2xl mx-4 shadow-sm' : 'bg-transparent';
 
-            let thinking = '';
-            let content = msg.content || '';
+            const parsed = parseThink(msg.content || '');
+            const finalThinking = (msg.thinking || '') + (parsed.thinking ? '\n\n' + parsed.thinking : '');
+            let finalContent = parsed.content;
 
-            // Si la API provee directamente la propiedad thinking, la usamos y limpiamos la etiqueta residual del content si existe
-            if (msg.thinking) {
-                thinking = msg.thinking;
-                content = content.replace(/<think>[\s\S]*?<\/think>/g, '').replace(/<think>[\s\S]*$/, '').trim();
-            } else {
-                // Fallback para modelos que inyectan el thinking directo en el content
-                const parsed = parseThinkingAndContent(content);
-                thinking = parsed.thinking;
-                content = parsed.content;
+            if (isTool) {
+                finalContent = "```json\n" + finalContent + "\n```";
             }
 
-            let html = `
-                <div class="w-full py-5 px-4 flex justify-center border-b border-white/[0.02] ${bgClass}">
-                    <div class="max-w-4xl w-full flex gap-4">
-                        <div class="w-8 h-8 rounded-xl flex items-center justify-center text-white flex-shrink-0 mt-1 shadow-lg ${avatarColor}">
-                            <i data-lucide="${avatarIcon}" class="w-4 h-4"></i>
-                        </div>
-                        <div class="flex-1 flex flex-col gap-2 overflow-hidden text-gray-200">
-                            <div class="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-2">
-                                ${nameLabel}
-                                ${isTyping && !isUser ? `<i data-lucide="loader-2" class="w-3 h-3 animate-spin text-blue-400"></i>` : ''}
+            const row = document.createElement('div');
+            row.id = `msg-${idx}`;
+            row.className = `w-full py-5 px-4 flex justify-center border-b border-white/[0.02] ${bgClass}`;
+
+            const isOpen = (isTyping && !finalContent && !isTool) ? 'open' : '';
+            const displayThink = (finalThinking || (isTyping && !isUser && !isTool)) ? 'block' : 'none';
+            const cleanThinking = escapeHTML(finalThinking);
+
+            let cleanHTML = msg._cachedHtml;
+            if (!cleanHTML && finalContent) {
+                const rawHTML = await parseMarkdownAsync(finalContent);
+                cleanHTML = DOMPurify.sanitize(rawHTML);
+                if (!isTyping) msg._cachedHtml = cleanHTML;
+            }
+
+            let toolCallsHTML = '';
+            if (msg.tool_calls && Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0) {
+                msg.tool_calls.forEach(tc => {
+                    const funcName = escapeHTML(tc.function?.name || 'unknown_tool');
+                    let funcArgs = '{}';
+                    try {
+                        const argsObj = typeof tc.function?.arguments === 'string' ? JSON.parse(tc.function.arguments) : tc.function?.arguments;
+                        funcArgs = escapeHTML(JSON.stringify(argsObj, null, 2));
+                    } catch(e) {
+                        funcArgs = escapeHTML(tc.function?.arguments || '{}');
+                    }
+                    toolCallsHTML += `
+                        <div class="mt-2 mb-3 p-3 bg-[#0d1117] border border-[#30363d] rounded-lg text-xs font-mono">
+                            <div class="flex items-center gap-2 mb-2 text-emerald-400 font-bold">
+                                <i data-lucide="cog" class="w-3.5 h-3.5"></i> Action: ${funcName}
                             </div>
-            `;
-
-            if (thinking) {
-                const cleanThinking = escapeHTML(thinking);
-                html += `
-                    <details class="thinking-block group" ${isTyping && !content ? 'open' : ''}>
-                        <summary><i data-lucide="brain" class="w-4 h-4"></i> Thinking Process</summary>
-                        <div class="thinking-content">${cleanThinking}</div>
-                    </details>
-                `;
+                            <pre class="!m-0 !p-2 !bg-transparent !border-0 text-gray-400"><code>${funcArgs}</code></pre>
+                        </div>
+                    `;
+                });
             }
 
-            const parsedMarkdown = DOMPurify.sanitize(marked.parse(content || ''));
-            const cursorClass = (isTyping && !isUser) ? 'typing-cursor' : '';
-            
-            html += `
-                            <div class="markdown-body ${cursorClass}">${parsedMarkdown}</div>
+            row.innerHTML = `
+                <div class="max-w-4xl w-full flex gap-4">
+                    <div class="w-8 h-8 rounded-xl flex items-center justify-center text-white flex-shrink-0 mt-1 shadow-lg ${avatarColor}">
+                        <i data-lucide="${avatarIcon}" class="w-4 h-4"></i>
+                    </div>
+                    <div class="flex-1 flex flex-col gap-2 overflow-hidden text-gray-200">
+                        <div class="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-2">
+                            ${nameLabel}
+                            <span class="typing-indicator" style="display: ${isTyping && !isUser && !isTool ? 'inline-block' : 'none'}">
+                                <i data-lucide="loader-2" class="w-3 h-3 animate-spin text-blue-400"></i>
+                            </span>
                         </div>
+                        <details class="thinking-block group" ${isOpen} style="display: ${displayThink}">
+                            <summary><i data-lucide="brain" class="w-4 h-4"></i> Thinking Process</summary>
+                            <div class="thinking-content whitespace-pre-wrap text-sm text-gray-400 p-4">${cleanThinking}</div>
+                        </details>
+                        <div class="tool-calls-container">${toolCallsHTML}</div>
+                        <div class="markdown-body ${isTyping && !isUser && !isTool ? 'typing-cursor' : ''}">${cleanHTML || ''}</div>
                     </div>
                 </div>
             `;
-            return html;
+            
+            elements.chatContainer.appendChild(row);
+            lucide.createIcons({root: row});
+            
+            if (isTyping && !isUser) {
+                activeMessageNodes = {
+                    root: row,
+                    thinkingDetails: row.querySelector('.thinking-block'),
+                    thinkingContent: row.querySelector('.thinking-content'),
+                    toolCallsContainer: row.querySelector('.tool-calls-container'),
+                    markdownBody: row.querySelector('.markdown-body'),
+                    typingIndicator: row.querySelector('.typing-indicator')
+                };
+            }
+            elements.chatContainer.scrollTop = elements.chatContainer.scrollHeight;
+            return row;
         }
 
-        function renderMessages() {
+        async function streamUpdateUI(msg, isTyping) {
+            if (!activeMessageNodes) return;
+            
+            const parsed = parseThink(msg.content || '');
+            const finalThinking = (msg.thinking || '') + (parsed.thinking ? '\n\n' + parsed.thinking : '');
+            let finalContent = parsed.content;
+
+            if (finalThinking) {
+                activeMessageNodes.thinkingDetails.style.display = 'block';
+                activeMessageNodes.thinkingContent.textContent = finalThinking;
+            }
+
+            let toolCallsHTML = '';
+            if (msg.tool_calls && Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0) {
+                msg.tool_calls.forEach(tc => {
+                    const funcName = escapeHTML(tc.function?.name || 'unknown_tool');
+                    let funcArgs = '{}';
+                    try {
+                        const argsObj = typeof tc.function?.arguments === 'string' ? JSON.parse(tc.function.arguments) : tc.function?.arguments;
+                        funcArgs = escapeHTML(JSON.stringify(argsObj, null, 2));
+                    } catch(e) {
+                        funcArgs = escapeHTML(tc.function?.arguments || '{}');
+                    }
+                    toolCallsHTML += `
+                        <div class="mt-2 mb-3 p-3 bg-[#0d1117] border border-[#30363d] rounded-lg text-xs font-mono">
+                            <div class="flex items-center gap-2 mb-2 text-emerald-400 font-bold">
+                                <i data-lucide="cog" class="w-3.5 h-3.5"></i> Action: ${funcName}
+                            </div>
+                            <pre class="!m-0 !p-2 !bg-transparent !border-0 text-gray-400"><code>${funcArgs}</code></pre>
+                        </div>
+                    `;
+                });
+            }
+            if (activeMessageNodes.toolCallsContainer.innerHTML !== toolCallsHTML) {
+                activeMessageNodes.toolCallsContainer.innerHTML = toolCallsHTML;
+                lucide.createIcons({root: activeMessageNodes.toolCallsContainer});
+            }
+
+            const isTool = msg.role === 'tool';
+            if (isTool) {
+                finalContent = "```json\n" + finalContent + "\n```";
+            }
+
+            const rawHTML = await parseMarkdownAsync(finalContent);
+            const cleanHTML = DOMPurify.sanitize(rawHTML);
+            activeMessageNodes.markdownBody.innerHTML = cleanHTML;
+            
+            if (!isTyping) {
+                activeMessageNodes.typingIndicator.style.display = 'none';
+                activeMessageNodes.markdownBody.classList.remove('typing-cursor');
+                if (finalContent || toolCallsHTML) {
+                    activeMessageNodes.thinkingDetails.removeAttribute('open');
+                }
+                msg._cachedHtml = cleanHTML;
+                activeMessageNodes = null;
+            }
+
+            const container = elements.chatContainer;
+            if (container.scrollHeight - container.scrollTop <= container.clientHeight + 150) {
+                container.scrollTop = container.scrollHeight;
+            }
+        }
+
+        async function renderMessages() {
             elements.chatContainer.innerHTML = '';
             elements.titleDisplay.textContent = activeChat.title || 'Conversation';
             elements.descDisplay.textContent = activeChat.description || '';
@@ -505,33 +707,8 @@
                 return;
             }
 
-            activeChat.state.messages.forEach((msg, idx) => {
-                const row = document.createElement('div');
-                row.id = `msg-${idx}`;
-                row.innerHTML = buildMessageHTML(msg);
-                elements.chatContainer.appendChild(row);
-            });
-
-            lucide.createIcons({root: elements.chatContainer});
-            elements.chatContainer.scrollTop = elements.chatContainer.scrollHeight;
-        }
-
-        function updateLastMessageUI(msg, isTyping) {
-            const container = elements.chatContainer;
-            const isNearBottom = container.scrollHeight - container.scrollTop <= container.clientHeight + 150;
-
-            const idx = activeChat.state.messages.length - 1;
-            let row = document.getElementById(`msg-${idx}`);
-            if (!row) {
-                row = document.createElement('div');
-                row.id = `msg-${idx}`;
-                elements.chatContainer.appendChild(row);
-            }
-            row.innerHTML = buildMessageHTML(msg, isTyping);
-            lucide.createIcons({root: row});
-            
-            if (isNearBottom) {
-                container.scrollTop = container.scrollHeight;
+            for (let i = 0; i < activeChat.state.messages.length; i++) {
+                await appendSingleMessageUI(activeChat.state.messages[i], i);
             }
         }
 
@@ -565,7 +742,7 @@
                     ${!isActive ? `<button class="delete-chat-btn hidden group-hover:flex absolute top-2 right-2 items-center justify-center text-red-500 hover:text-red-400 bg-[#1e1e20] rounded-full p-1.5 shadow-lg border border-red-500/20 transition-all" data-id="${chat.id}" title="Delete"><i data-lucide="trash" class="w-3 h-3"></i></button>` : ''}
                 `;
                 
-                div.addEventListener('click', (e) => {
+                div.addEventListener('click', async (e) => {
                     if (e.target.closest('.delete-chat-btn')) {
                         e.stopPropagation();
                         if (confirm('Permanently delete this conversation?')) deleteChatFromDB(chat.id);
@@ -573,7 +750,7 @@
                     }
                     if(isGenerating) { alert("Please wait for the current message to finish."); return; }
                     activeChat = chat;
-                    renderMessages();
+                    await renderMessages();
                     loadHistoryList();
                 });
                 
@@ -582,51 +759,77 @@
             lucide.createIcons({root: elements.historyList});
         }
 
-        elements.newChatBtn.addEventListener('click', () => {
+        elements.newChatBtn.addEventListener('click', async () => {
             if(isGenerating) return;
             activeChat = createNewChatObject();
-            renderMessages();
+            await renderMessages();
             saveChatToDB(activeChat);
+            loadHistoryList();
         });
 
-        async function sendMessage() {
-            if (isGenerating) return;
-            const text = elements.userInput.value.trim();
-            if (!text) return;
+        async function sendMessage(isRecursiveToolCall = false) {
+            if (isGenerating && !isRecursiveToolCall) return;
+            
+            if (!isRecursiveToolCall) {
+                const text = elements.userInput.value.trim();
+                if (!text) return;
 
-            if (activeChat.state.messages.length === 0 && activeChat.title === 'New Conversation') {
-                activeChat.title = text.substring(0, 30) + (text.length > 30 ? '...' : '');
+                if (activeChat.state.messages.length === 0 && activeChat.title === 'New Conversation') {
+                    activeChat.title = text.substring(0, 30) + (text.length > 30 ? '...' : '');
+                }
+
+                isGenerating = true;
+                elements.sendBtn.classList.remove('bg-blue-600', 'hover:bg-blue-500');
+                elements.sendBtn.classList.add('bg-red-600', 'hover:bg-red-500');
+                elements.sendBtn.innerHTML = '<i data-lucide="square" class="w-4 h-4 fill-current"></i>';
+                lucide.createIcons({root: elements.sendBtn});
+                
+                elements.userInput.value = '';
+                elements.userInput.style.height = '48px';
+
+                activeChat.state.messages.push({ role: 'user', content: text });
+                if (activeChat.state.messages.length === 1) {
+                    elements.chatContainer.innerHTML = '';
+                }
+                await appendSingleMessageUI(activeChat.state.messages[activeChat.state.messages.length - 1], activeChat.state.messages.length - 1);
+                await saveChatToDB(activeChat);
+            } else {
+                isGenerating = true;
             }
-
-            isGenerating = true;
-            elements.sendBtn.disabled = true;
-            elements.sendBtn.innerHTML = '<i data-lucide="loader-2" class="w-5 h-5 animate-spin"></i>';
-            lucide.createIcons({root: elements.sendBtn});
-            elements.userInput.value = '';
-            elements.userInput.style.height = '48px';
-
-            activeChat.state.messages.push({ role: 'user', content: text });
-            renderMessages();
-            await saveChatToDB(activeChat);
             
             setStatus('Connecting...', 'normal');
             
-            activeChat.state.messages.push({ role: 'assistant', content: '' });
-            updateLastMessageUI(activeChat.state.messages[activeChat.state.messages.length - 1], true);
+            activeChat.state.messages.push({ role: 'assistant', content: '', thinking: '' });
+            await appendSingleMessageUI(activeChat.state.messages[activeChat.state.messages.length - 1], activeChat.state.messages.length - 1, true);
 
             try {
                 let messagesPayload = JSON.parse(JSON.stringify(activeChat.state.messages.slice(0, -1)));
                 
                 if (!activeChat.state.includeThinking) {
-                    messagesPayload[messagesPayload.length - 1].content += "\n\n[System Instruction: Provide a direct answer. Do NOT use <think> tags or output internal reasoning processes.]";
+                    if (messagesPayload[messagesPayload.length - 1].role === 'user') {
+                        messagesPayload[messagesPayload.length - 1].content += "\n\n[System Instruction: Provide a direct answer. Do NOT use <think> tags or output internal reasoning processes.]";
+                    }
                 }
 
-                const payload = {
+                messagesPayload.forEach(m => { delete m._cachedHtml; });
+
+                let payload = {
                     model: activeChat.state.model,
                     messages: messagesPayload,
                     stream: activeChat.state.stream,
                     options: activeChat.state.options
                 };
+
+                if (activeChat.state.useTools) {
+                    payload.tools = [{
+                        type: "function",
+                        function: {
+                            name: "get_current_datetime",
+                            description: "Get the current date and time",
+                            parameters: { type: "object", properties: {} }
+                        }
+                    }];
+                }
 
                 const headers = { 'Content-Type': 'application/json' };
                 const authKey = decryptData(activeChat.state.authHeaderEncrypted);
@@ -650,6 +853,8 @@
                     const decoder = new TextDecoder("utf-8");
                     let done = false;
                     let buffer = '';
+                    let lastRenderTime = 0;
+                    let renderPending = false;
 
                     while (!done) {
                         const { value, done: doneReading } = await reader.read();
@@ -664,16 +869,22 @@
                                     try {
                                         const data = JSON.parse(line);
                                         if (data.message) {
-                                            if (data.message.content !== undefined) {
-                                                activeChat.state.messages[activeChat.state.messages.length - 1].content += data.message.content;
-                                            }
-                                            if (data.message.thinking !== undefined) {
-                                                activeChat.state.messages[activeChat.state.messages.length - 1].thinking = (activeChat.state.messages[activeChat.state.messages.length - 1].thinking || '') + data.message.thinking;
-                                            }
-                                            updateLastMessageUI(activeChat.state.messages[activeChat.state.messages.length - 1], true);
+                                            const lastMsg = activeChat.state.messages[activeChat.state.messages.length - 1];
+                                            if (data.message.thinking !== undefined) lastMsg.thinking = (lastMsg.thinking || '') + data.message.thinking;
+                                            if (data.message.content !== undefined) lastMsg.content += data.message.content;
+                                            if (data.message.tool_calls) lastMsg.tool_calls = data.message.tool_calls;
                                         }
                                     } catch(e) {}
                                 }
+                            }
+                            
+                            const now = Date.now();
+                            if (now - lastRenderTime > 50 && !renderPending) {
+                                renderPending = true;
+                                streamUpdateUI(activeChat.state.messages[activeChat.state.messages.length - 1], true).then(() => {
+                                    renderPending = false;
+                                    lastRenderTime = Date.now();
+                                });
                             }
                         }
                     }
@@ -681,43 +892,83 @@
                         try {
                             const data = JSON.parse(buffer);
                             if (data.message) {
-                                if (data.message.content !== undefined) activeChat.state.messages[activeChat.state.messages.length - 1].content += data.message.content;
-                                if (data.message.thinking !== undefined) activeChat.state.messages[activeChat.state.messages.length - 1].thinking = (activeChat.state.messages[activeChat.state.messages.length - 1].thinking || '') + data.message.thinking;
+                                const lastMsg = activeChat.state.messages[activeChat.state.messages.length - 1];
+                                if (data.message.thinking !== undefined) lastMsg.thinking = (lastMsg.thinking || '') + data.message.thinking;
+                                if (data.message.content !== undefined) lastMsg.content += data.message.content;
+                                if (data.message.tool_calls) lastMsg.tool_calls = data.message.tool_calls;
                             }
                         } catch(e) {}
                     }
                 } else {
                     const data = await response.json();
                     if (data.message) {
-                        if (data.message.content !== undefined) activeChat.state.messages[activeChat.state.messages.length - 1].content = data.message.content;
-                        if (data.message.thinking !== undefined) activeChat.state.messages[activeChat.state.messages.length - 1].thinking = data.message.thinking;
+                        const lastMsg = activeChat.state.messages[activeChat.state.messages.length - 1];
+                        if (data.message.content !== undefined) lastMsg.content = data.message.content;
+                        if (data.message.thinking !== undefined) lastMsg.thinking = data.message.thinking;
+                        if (data.message.tool_calls) lastMsg.tool_calls = data.message.tool_calls;
                     }
                 }
                 
-                updateLastMessageUI(activeChat.state.messages[activeChat.state.messages.length - 1], false);
+                await streamUpdateUI(activeChat.state.messages[activeChat.state.messages.length - 1], false);
                 await saveChatToDB(activeChat); 
+                
+                const lastMsgObj = activeChat.state.messages[activeChat.state.messages.length - 1];
+                if (lastMsgObj.tool_calls && lastMsgObj.tool_calls.length > 0) {
+                    setStatus('Executing tool...', 'normal');
+                    for (const tool of lastMsgObj.tool_calls) {
+                        if (tool.function.name === 'get_current_datetime') {
+                            const now = new Date();
+                            const toolResponse = {
+                                role: 'tool',
+                                content: JSON.stringify({ current_datetime: now.toISOString(), formatted: now.toLocaleString() })
+                            };
+                            activeChat.state.messages.push(toolResponse);
+                            await appendSingleMessageUI(toolResponse, activeChat.state.messages.length - 1, false);
+                        }
+                    }
+                    
+                    setStatus('Processing tool result...', 'normal');
+                    isGenerating = false; 
+                    await sendMessage(true); 
+                    return; 
+                }
+
                 setStatus('Connected', 'success');
 
             } catch (error) {
-                console.error(error);
-                setStatus('Connection Error', 'error');
-                activeChat.state.messages[activeChat.state.messages.length - 1].content = `**Connection Error:** Could not connect to API.\n\nCheck URL, CORS, or Auth Header. Details: \`${error.message}\``;
-                updateLastMessageUI(activeChat.state.messages[activeChat.state.messages.length - 1], false);
+                if (error.name === 'AbortError') {
+                    setStatus('Stopped', 'normal');
+                    activeChat.state.messages[activeChat.state.messages.length - 1].content += '\n\n*(Generation stopped by user)*';
+                } else {
+                    console.error(error);
+                    setStatus('Connection Error', 'error');
+                    activeChat.state.messages[activeChat.state.messages.length - 1].content = `**Connection Error:** Could not connect to API.\n\nCheck URL, CORS, or Auth Header. Details: \`${error.message}\``;
+                }
+                await streamUpdateUI(activeChat.state.messages[activeChat.state.messages.length - 1], false);
                 await saveChatToDB(activeChat);
             } finally {
                 isGenerating = false;
-                elements.sendBtn.disabled = false;
+                elements.sendBtn.classList.remove('bg-red-600', 'hover:bg-red-500');
+                elements.sendBtn.classList.add('bg-blue-600', 'hover:bg-blue-500');
                 elements.sendBtn.innerHTML = '<i data-lucide="send" class="w-5 h-5 ml-0.5"></i>';
                 lucide.createIcons({root: elements.sendBtn});
                 elements.userInput.focus();
+                loadHistoryList();
             }
         }
 
-        elements.sendBtn.addEventListener('click', sendMessage);
+        elements.sendBtn.addEventListener('click', () => {
+            if (isGenerating) {
+                if (abortController) abortController.abort();
+                return;
+            }
+            sendMessage();
+        });
+        
         elements.userInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
-                sendMessage();
+                if (!isGenerating) sendMessage();
             }
         });
 
@@ -732,17 +983,22 @@
             activeChat.title = document.getElementById('modal-title').value.trim() || 'Untitled';
             activeChat.description = document.getElementById('modal-desc').value.trim();
             await saveChatToDB(activeChat);
-            renderMessages(); loadHistoryList();
+            elements.titleDisplay.textContent = activeChat.title;
+            elements.descDisplay.textContent = activeChat.description;
+            loadHistoryList();
             document.getElementById('meta-modal').classList.remove('active');
         });
 
         document.getElementById('export-btn').addEventListener('click', () => {
+            const msgs = JSON.parse(JSON.stringify(activeChat.state.messages));
+            msgs.forEach(m => delete m._cachedHtml);
+            
             const finalExport = {
                 id: activeChat.id,
                 meta_title: activeChat.title,
                 meta_description: activeChat.description,
                 model: activeChat.state.model,
-                messages: activeChat.state.messages,
+                messages: msgs,
                 stream: activeChat.state.stream,
                 options: activeChat.state.options
             };
@@ -768,7 +1024,8 @@
                         if (parsed.options) importedChat.state.options = parsed.options;
                         activeChat = importedChat;
                         await saveChatToDB(activeChat);
-                        renderMessages(); loadHistoryList();
+                        await renderMessages();
+                        loadHistoryList();
                         setStatus('Imported', 'success');
                     }
                 } catch(e) { alert('Error: ' + e.message); }
@@ -780,7 +1037,7 @@
             if (confirm('Clear all messages in this conversation?')) {
                 activeChat.state.messages = [];
                 await saveChatToDB(activeChat);
-                renderMessages();
+                await renderMessages();
             }
         });
 
@@ -790,8 +1047,9 @@
                 if (chats.length > 0) activeChat = chats[0];
                 else await saveChatToDB(activeChat);
             }
-            renderMessages();
+            await renderMessages();
             loadHistoryList();
+            fetchModels();
         });
     </script>
 </body>
