@@ -85,7 +85,6 @@
 </head>
 <body class="bg-[#131314] text-gray-200 flex h-screen overflow-hidden font-sans selection:bg-blue-500/30">
 
-    <!-- Sidebar -->
     <div class="w-80 bg-[#1e1e20] border-r border-[#444746] flex flex-col flex-shrink-0 relative z-20">
         <div class="p-5 border-b border-[#444746]">
             <h2 class="text-xl font-semibold text-white flex items-center gap-2">
@@ -137,7 +136,7 @@
                             <input type="checkbox" id="toggle-thinking" class="rounded bg-[#131314] border-[#444746] text-indigo-500 focus:ring-0 cursor-pointer w-4 h-4">
                             <span class="group-hover:text-white transition-colors">Request Thinking (Reasoning)</span>
                         </label>
-                        <label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer group" title="Allow the model to call local functions (e.g. get current time).">
+                        <label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer group" title="Allow the model to call local functions.">
                             <input type="checkbox" id="toggle-tools" class="rounded bg-[#131314] border-[#444746] text-emerald-500 focus:ring-0 cursor-pointer w-4 h-4">
                             <span class="group-hover:text-white transition-colors">Enable Tools (Function Calling)</span>
                         </label>
@@ -158,7 +157,6 @@
         </div>
     </div>
 
-    <!-- Chat Container -->
     <div class="flex-1 flex flex-col h-full bg-[#0e0e0f] relative">
         <div class="px-6 py-4 border-b border-[#444746] bg-[#0e0e0f]/95 backdrop-blur-md z-10 flex justify-between items-center shadow-sm">
             <div class="flex flex-col">
@@ -184,8 +182,29 @@
         <div id="chat-messages" class="flex-1 overflow-y-auto p-4 flex flex-col scroll-smooth pb-32"></div>
 
         <div class="p-4 bg-[#0e0e0f] border-t border-[#444746]/50 absolute bottom-0 w-full backdrop-blur-sm">
-            <div class="max-w-4xl mx-auto relative flex items-end gap-3 bg-[#1e1e20] rounded-2xl border border-[#444746] p-2 focus-within:border-blue-500/50 focus-within:ring-4 focus-within:ring-blue-500/10 transition-all shadow-xl">
-                <textarea id="user-input" rows="1" placeholder="Type your message here... (Use Shift+Enter for new line)" class="flex-1 bg-transparent resize-none outline-none py-3 px-3 text-gray-200 max-h-48 overflow-y-auto text-sm leading-relaxed" style="min-height: 48px;"></textarea>
+            <div class="max-w-4xl mx-auto relative flex items-end gap-2 bg-[#1e1e20] rounded-2xl border border-[#444746] p-2 focus-within:border-blue-500/50 focus-within:ring-4 focus-within:ring-blue-500/10 transition-all shadow-xl">
+                
+                <div id="tools-popover-wrapper" class="relative items-center justify-center pb-2 pl-2 hidden">
+                    <button id="tools-popover-btn" class="p-2.5 rounded-xl text-gray-400 hover:text-white hover:bg-white/5 transition-all focus:outline-none" title="Search Tools">
+                        <i data-lucide="globe" class="w-5 h-5 transition-colors" id="globe-icon"></i>
+                    </button>
+
+                    <div id="tools-popover" class="hidden absolute bottom-full left-0 mb-4 w-72 bg-[#0a0a0a] border border-[#30363d] rounded-xl shadow-2xl z-50 p-4 transform origin-bottom-left transition-all">
+                        <div class="absolute -bottom-2 left-5 w-4 h-4 bg-[#0a0a0a] border-b border-r border-[#30363d] transform rotate-45"></div>
+                        <div class="flex justify-between items-start relative z-10">
+                            <div class="flex-1 pr-4">
+                                <div class="text-sm font-semibold text-white flex items-center gap-1.5"><i data-lucide="book-open" class="w-4 h-4 text-emerald-400"></i> Wikipedia Search</div>
+                                <div class="text-xs text-gray-400 mt-1.5 leading-relaxed">Allow the model to query Wikipedia for up-to-date knowledge and context.</div>
+                            </div>
+                            <label class="relative inline-flex items-center cursor-pointer flex-shrink-0 mt-0.5">
+                                <input type="checkbox" id="wiki-toggle" class="sr-only peer">
+                                <div class="w-9 h-5 bg-gray-600 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <textarea id="user-input" rows="1" placeholder="Type your message here... (Use Shift+Enter for new line)" class="flex-1 bg-transparent resize-none outline-none py-3 px-2 text-gray-200 max-h-48 overflow-y-auto text-sm leading-relaxed" style="min-height: 48px;"></textarea>
                 <button id="send-btn" class="p-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white transition-all disabled:opacity-50 disabled:cursor-not-allowed h-[48px] w-[48px] flex items-center justify-center flex-shrink-0 shadow-md">
                     <i data-lucide="send" class="w-5 h-5 ml-0.5"></i>
                 </button>
@@ -193,7 +212,6 @@
         </div>
     </div>
 
-    <!-- Modals -->
     <div id="meta-modal" class="modal-backdrop">
         <div class="bg-[#1e1e20] border border-[#444746] rounded-2xl p-6 w-96 shadow-2xl transform transition-all scale-100">
             <div class="flex items-center gap-2 mb-5 text-white">
@@ -308,6 +326,7 @@
                     stream: true,
                     includeThinking: false, 
                     useTools: false,
+                    useWiki: false,
                     messages: [],
                     options: { temperature: 0.7, num_ctx: 8192 }
                 }
@@ -394,6 +413,11 @@
             toggleStream: document.getElementById('toggle-stream'),
             toggleThinking: document.getElementById('toggle-thinking'),
             toggleTools: document.getElementById('toggle-tools'),
+            wikiToggle: document.getElementById('wiki-toggle'),
+            toolsPopoverWrapper: document.getElementById('tools-popover-wrapper'),
+            toolsPopoverBtn: document.getElementById('tools-popover-btn'),
+            toolsPopover: document.getElementById('tools-popover'),
+            globeIcon: document.getElementById('globe-icon'),
             historyList: document.getElementById('history-list'),
             newChatBtn: document.getElementById('new-chat-btn'),
             titleDisplay: document.getElementById('current-chat-title'),
@@ -415,6 +439,7 @@
                 else if (prop === 'stream') activeChat.state.stream = val;
                 else if (prop === 'includeThinking') activeChat.state.includeThinking = val;
                 else if (prop === 'useTools') activeChat.state.useTools = val;
+                else if (prop === 'useWiki') activeChat.state.useWiki = val;
                 else activeChat.state[prop] = val;
                 if(prop === 'temperature') elements.tempVal.textContent = val;
                 saveChatToDB(activeChat);
@@ -436,9 +461,29 @@
             saveChatToDB(activeChat);
         });
         
-        elements.toggleTools.addEventListener('change', (e) => {
-            activeChat.state.useTools = e.target.checked;
+        if(elements.toggleTools) {
+            elements.toggleTools.addEventListener('change', (e) => {
+                activeChat.state.useTools = e.target.checked;
+                saveChatToDB(activeChat);
+                syncConfigUIToState();
+            });
+        }
+        
+        elements.wikiToggle.addEventListener('change', (e) => {
+            activeChat.state.useWiki = e.target.checked;
             saveChatToDB(activeChat);
+            syncConfigUIToState();
+        });
+
+        elements.toolsPopoverBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            elements.toolsPopover.classList.toggle('hidden');
+        });
+
+        document.addEventListener('click', (e) => {
+            if (!elements.toolsPopover.contains(e.target) && !elements.toolsPopoverBtn.contains(e.target)) {
+                elements.toolsPopover.classList.add('hidden');
+            }
         });
 
         function syncConfigUIToState() {
@@ -449,7 +494,24 @@
             elements.tempVal.textContent = elements.temperature.value;
             elements.toggleStream.checked = activeChat.state.stream !== false;
             elements.toggleThinking.checked = !!activeChat.state.includeThinking;
-            if(elements.toggleTools) elements.toggleTools.checked = !!activeChat.state.useTools;
+            if (elements.toggleTools) elements.toggleTools.checked = !!activeChat.state.useTools;
+            
+            if (activeChat.state.useTools) {
+                elements.toolsPopoverWrapper.classList.remove('hidden');
+                elements.toolsPopoverWrapper.classList.add('flex');
+            } else {
+                elements.toolsPopoverWrapper.classList.add('hidden');
+                elements.toolsPopoverWrapper.classList.remove('flex');
+            }
+
+            elements.wikiToggle.checked = !!activeChat.state.useWiki;
+            if (activeChat.state.useWiki) {
+                elements.globeIcon.classList.add('text-emerald-400');
+                elements.globeIcon.classList.remove('text-gray-400');
+            } else {
+                elements.globeIcon.classList.remove('text-emerald-400');
+                elements.globeIcon.classList.add('text-gray-400');
+            }
         }
 
         function setStatus(text, type = 'normal') {
@@ -500,7 +562,8 @@
                     }
                 }
             }
-            content = content.replace(/<\/?think>/g, '').trim();
+            
+            content = content.replace(/<\/think>/g, '').replace(/<think>/g, '');
             return { thinking: thinking.trim(), content: content };
         }
 
@@ -533,7 +596,6 @@
         }
         elements.serverUrl.addEventListener('blur', fetchModels);
 
-        // --- Fast UI Rendering Pipeline ---
         let activeMessageNodes = null;
 
         async function appendSingleMessageUI(msg, idx, isTyping = false) {
@@ -564,7 +626,7 @@
             if (!cleanHTML && finalContent) {
                 const rawHTML = await parseMarkdownAsync(finalContent);
                 cleanHTML = DOMPurify.sanitize(rawHTML);
-                if (!isTyping) msg._cachedHtml = cleanHTML;
+                if(!isTyping) msg._cachedHtml = cleanHTML;
             }
 
             let toolCallsHTML = '';
@@ -767,173 +829,230 @@
             loadHistoryList();
         });
 
-        async function sendMessage(isRecursiveToolCall = false) {
-            if (isGenerating && !isRecursiveToolCall) return;
+        async function sendMessage() {
+            if (isGenerating) return;
             
-            if (!isRecursiveToolCall) {
-                const text = elements.userInput.value.trim();
-                if (!text) return;
+            const text = elements.userInput.value.trim();
+            if (!text) return;
 
-                if (activeChat.state.messages.length === 0 && activeChat.title === 'New Conversation') {
-                    activeChat.title = text.substring(0, 30) + (text.length > 30 ? '...' : '');
-                }
-
-                isGenerating = true;
-                elements.sendBtn.classList.remove('bg-blue-600', 'hover:bg-blue-500');
-                elements.sendBtn.classList.add('bg-red-600', 'hover:bg-red-500');
-                elements.sendBtn.innerHTML = '<i data-lucide="square" class="w-4 h-4 fill-current"></i>';
-                lucide.createIcons({root: elements.sendBtn});
-                
-                elements.userInput.value = '';
-                elements.userInput.style.height = '48px';
-
-                activeChat.state.messages.push({ role: 'user', content: text });
-                if (activeChat.state.messages.length === 1) {
-                    elements.chatContainer.innerHTML = '';
-                }
-                await appendSingleMessageUI(activeChat.state.messages[activeChat.state.messages.length - 1], activeChat.state.messages.length - 1);
-                await saveChatToDB(activeChat);
-            } else {
-                isGenerating = true;
+            if (activeChat.state.messages.length === 0 && activeChat.title === 'New Conversation') {
+                activeChat.title = text.substring(0, 30) + (text.length > 30 ? '...' : '');
             }
-            
-            setStatus('Connecting...', 'normal');
-            
-            activeChat.state.messages.push({ role: 'assistant', content: '', thinking: '' });
-            await appendSingleMessageUI(activeChat.state.messages[activeChat.state.messages.length - 1], activeChat.state.messages.length - 1, true);
 
+            isGenerating = true;
+            elements.sendBtn.classList.remove('bg-blue-600', 'hover:bg-blue-500');
+            elements.sendBtn.classList.add('bg-red-600', 'hover:bg-red-500');
+            elements.sendBtn.innerHTML = '<i data-lucide="square" class="w-4 h-4 fill-current"></i>';
+            lucide.createIcons({root: elements.sendBtn});
+            
+            elements.userInput.value = '';
+            elements.userInput.style.height = '48px';
+
+            activeChat.state.messages.push({ role: 'user', content: text });
+            if (activeChat.state.messages.length === 1) {
+                elements.chatContainer.innerHTML = '';
+            }
+            await appendSingleMessageUI(activeChat.state.messages[activeChat.state.messages.length - 1], activeChat.state.messages.length - 1);
+            await saveChatToDB(activeChat);
+
+            abortController = new AbortController();
+            
             try {
-                let messagesPayload = JSON.parse(JSON.stringify(activeChat.state.messages.slice(0, -1)));
+                let requiresAnotherTurn = true;
+                let maxTurns = 5; 
                 
-                if (!activeChat.state.includeThinking) {
-                    if (messagesPayload[messagesPayload.length - 1].role === 'user') {
-                        messagesPayload[messagesPayload.length - 1].content += "\n\n[System Instruction: Provide a direct answer. Do NOT use <think> tags or output internal reasoning processes.]";
+                while (requiresAnotherTurn && maxTurns > 0) {
+                    requiresAnotherTurn = false;
+                    maxTurns--;
+                    
+                    setStatus('Connecting...', 'normal');
+                    activeChat.state.messages.push({ role: 'assistant', content: '', thinking: '' });
+                    await appendSingleMessageUI(activeChat.state.messages[activeChat.state.messages.length - 1], activeChat.state.messages.length - 1, true);
+
+                    let messagesPayload = JSON.parse(JSON.stringify(activeChat.state.messages.slice(0, -1)));
+                    
+                    let sysInstruction = "";
+                    if (!activeChat.state.includeThinking) {
+                        sysInstruction += "Provide a direct answer. Do NOT use <think> tags or output internal reasoning processes. ";
                     }
-                }
-
-                messagesPayload.forEach(m => { delete m._cachedHtml; });
-
-                let payload = {
-                    model: activeChat.state.model,
-                    messages: messagesPayload,
-                    stream: activeChat.state.stream,
-                    options: activeChat.state.options
-                };
-
-                if (activeChat.state.useTools) {
-                    payload.tools = [{
-                        type: "function",
-                        function: {
-                            name: "get_current_datetime",
-                            description: "Get the current date and time",
-                            parameters: { type: "object", properties: {} }
+                    if (activeChat.state.useTools) {
+                        sysInstruction += "You have access to tools. Only use them if strictly necessary to fulfill the user request. DO NOT hallucinate tool results; wait for the system to execute them. ";
+                    }
+                    
+                    if (sysInstruction.trim() !== "") {
+                        if (messagesPayload[messagesPayload.length - 1].role === 'user') {
+                            messagesPayload[messagesPayload.length - 1].content += `\n\n[System Instruction: ${sysInstruction.trim()}]`;
                         }
-                    }];
-                }
+                    }
 
-                const headers = { 'Content-Type': 'application/json' };
-                const authKey = decryptData(activeChat.state.authHeaderEncrypted);
-                if (authKey) headers['Authorization'] = authKey;
+                    messagesPayload.forEach(m => { delete m._cachedHtml; });
 
-                abortController = new AbortController();
+                    let payload = {
+                        model: activeChat.state.model,
+                        messages: messagesPayload,
+                        stream: activeChat.state.stream,
+                        options: activeChat.state.options
+                    };
 
-                const response = await fetch(activeChat.state.serverUrl, {
-                    method: 'POST',
-                    headers: headers,
-                    body: JSON.stringify(payload),
-                    signal: abortController.signal
-                });
-
-                if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                
-                setStatus('Generating response...', 'success');
-
-                if (activeChat.state.stream) {
-                    const reader = response.body.getReader();
-                    const decoder = new TextDecoder("utf-8");
-                    let done = false;
-                    let buffer = '';
-                    let lastRenderTime = 0;
-                    let renderPending = false;
-
-                    while (!done) {
-                        const { value, done: doneReading } = await reader.read();
-                        done = doneReading;
-                        if (value) {
-                            buffer += decoder.decode(value, { stream: true });
-                            const lines = buffer.split('\n');
-                            buffer = lines.pop(); 
-                            
-                            for (const line of lines) {
-                                if (line.trim()) {
-                                    try {
-                                        const data = JSON.parse(line);
-                                        if (data.message) {
-                                            const lastMsg = activeChat.state.messages[activeChat.state.messages.length - 1];
-                                            if (data.message.thinking !== undefined) lastMsg.thinking = (lastMsg.thinking || '') + data.message.thinking;
-                                            if (data.message.content !== undefined) lastMsg.content += data.message.content;
-                                            if (data.message.tool_calls) lastMsg.tool_calls = data.message.tool_calls;
-                                        }
-                                    } catch(e) {}
+                    if (activeChat.state.useTools) {
+                        payload.tools = [
+                            {
+                                type: "function",
+                                function: {
+                                    name: "get_current_datetime",
+                                    description: "Get the current date and time",
+                                    parameters: { type: "object", properties: {} }
                                 }
                             }
-                            
-                            const now = Date.now();
-                            if (now - lastRenderTime > 50 && !renderPending) {
-                                renderPending = true;
-                                streamUpdateUI(activeChat.state.messages[activeChat.state.messages.length - 1], true).then(() => {
-                                    renderPending = false;
-                                    lastRenderTime = Date.now();
-                                });
-                            }
+                        ];
+                        
+                        if (activeChat.state.useWiki) {
+                            payload.tools.push({
+                                type: "function",
+                                function: {
+                                    name: "wikipedia_search",
+                                    description: "Search Wikipedia for factual information. Use this if you need to know about recent events, people, places, or things.",
+                                    parameters: { 
+                                        type: "object", 
+                                        properties: {
+                                            query: { type: "string", description: "The search query to look up" },
+                                            language: { type: "string", description: "Language code (e.g. 'es', 'en'), default is 'es'" }
+                                        },
+                                        required: ["query"]
+                                    }
+                                }
+                            });
                         }
                     }
-                    if (buffer.trim()) {
-                        try {
-                            const data = JSON.parse(buffer);
-                            if (data.message) {
-                                const lastMsg = activeChat.state.messages[activeChat.state.messages.length - 1];
-                                if (data.message.thinking !== undefined) lastMsg.thinking = (lastMsg.thinking || '') + data.message.thinking;
-                                if (data.message.content !== undefined) lastMsg.content += data.message.content;
-                                if (data.message.tool_calls) lastMsg.tool_calls = data.message.tool_calls;
+
+                    const headers = { 'Content-Type': 'application/json' };
+                    const authKey = decryptData(activeChat.state.authHeaderEncrypted);
+                    if (authKey) headers['Authorization'] = authKey;
+
+                    const response = await fetch(activeChat.state.serverUrl, {
+                        method: 'POST',
+                        headers: headers,
+                        body: JSON.stringify(payload),
+                        signal: abortController.signal
+                    });
+
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    
+                    setStatus('Generating response...', 'success');
+
+                    if (activeChat.state.stream) {
+                        const reader = response.body.getReader();
+                        const decoder = new TextDecoder("utf-8");
+                        let done = false;
+                        let buffer = '';
+                        let lastRenderTime = 0;
+                        let renderPending = false;
+
+                        while (!done) {
+                            const { value, done: doneReading } = await reader.read();
+                            done = doneReading;
+                            if (value) {
+                                buffer += decoder.decode(value, { stream: true });
+                                const lines = buffer.split('\n');
+                                buffer = lines.pop(); 
+                                
+                                for (const line of lines) {
+                                    if (line.trim()) {
+                                        try {
+                                            const data = JSON.parse(line);
+                                            if (data.message) {
+                                                const lastMsg = activeChat.state.messages[activeChat.state.messages.length - 1];
+                                                if (data.message.thinking !== undefined) lastMsg.thinking = (lastMsg.thinking || '') + data.message.thinking;
+                                                if (data.message.content !== undefined) lastMsg.content += data.message.content;
+                                                
+                                                if (data.message.tool_calls && Array.isArray(data.message.tool_calls)) {
+                                                    lastMsg.tool_calls = data.message.tool_calls;
+                                                }
+                                            }
+                                        } catch(e) {}
+                                    }
+                                }
+                                
+                                const now = Date.now();
+                                if (now - lastRenderTime > 50 && !renderPending) {
+                                    renderPending = true;
+                                    streamUpdateUI(activeChat.state.messages[activeChat.state.messages.length - 1], true).then(() => {
+                                        renderPending = false;
+                                        lastRenderTime = Date.now();
+                                    });
+                                }
                             }
-                        } catch(e) {}
+                        }
+                        if (buffer.trim()) {
+                            try {
+                                const data = JSON.parse(buffer);
+                                if (data.message) {
+                                    const lastMsg = activeChat.state.messages[activeChat.state.messages.length - 1];
+                                    if (data.message.thinking !== undefined) lastMsg.thinking = (lastMsg.thinking || '') + data.message.thinking;
+                                    if (data.message.content !== undefined) lastMsg.content += data.message.content;
+                                    if (data.message.tool_calls) lastMsg.tool_calls = data.message.tool_calls;
+                                }
+                            } catch(e) {}
+                        }
+                    } else {
+                        const data = await response.json();
+                        if (data.message) {
+                            const lastMsg = activeChat.state.messages[activeChat.state.messages.length - 1];
+                            if (data.message.content !== undefined) lastMsg.content = data.message.content;
+                            if (data.message.thinking !== undefined) lastMsg.thinking = data.message.thinking;
+                            if (data.message.tool_calls) lastMsg.tool_calls = data.message.tool_calls;
+                        }
                     }
-                } else {
-                    const data = await response.json();
-                    if (data.message) {
-                        const lastMsg = activeChat.state.messages[activeChat.state.messages.length - 1];
-                        if (data.message.content !== undefined) lastMsg.content = data.message.content;
-                        if (data.message.thinking !== undefined) lastMsg.thinking = data.message.thinking;
-                        if (data.message.tool_calls) lastMsg.tool_calls = data.message.tool_calls;
-                    }
-                }
-                
-                await streamUpdateUI(activeChat.state.messages[activeChat.state.messages.length - 1], false);
-                await saveChatToDB(activeChat); 
-                
-                const lastMsgObj = activeChat.state.messages[activeChat.state.messages.length - 1];
-                if (lastMsgObj.tool_calls && lastMsgObj.tool_calls.length > 0) {
-                    setStatus('Executing tool...', 'normal');
-                    for (const tool of lastMsgObj.tool_calls) {
-                        if (tool.function.name === 'get_current_datetime') {
-                            const now = new Date();
+                    
+                    await streamUpdateUI(activeChat.state.messages[activeChat.state.messages.length - 1], false);
+                    await saveChatToDB(activeChat); 
+                    
+                    const lastMsgObj = activeChat.state.messages[activeChat.state.messages.length - 1];
+                    if (lastMsgObj.tool_calls && lastMsgObj.tool_calls.length > 0) {
+                        setStatus('Executing tool...', 'normal');
+                        for (const tool of lastMsgObj.tool_calls) {
+                            let toolResponseContent = "";
+                            const funcName = tool.function.name;
+                            
+                            if (funcName === 'get_current_datetime') {
+                                const now = new Date();
+                                toolResponseContent = JSON.stringify({ current_datetime: now.toISOString(), formatted: now.toLocaleString() });
+                            } else if (funcName === 'wikipedia_search') {
+                                try {
+                                    const args = typeof tool.function.arguments === 'string' ? JSON.parse(tool.function.arguments) : tool.function.arguments;
+                                    const query = args.query;
+                                    const lang = args.language || 'es';
+                                    const url = `https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&utf8=&format=json&origin=*`;
+                                    const res = await fetch(url);
+                                    const data = await res.json();
+                                    
+                                    if (data && data.query && data.query.search && data.query.search.length > 0) {
+                                        toolResponseContent = data.query.search.slice(0, 3).map(r => `Title: ${r.title}\nSnippet: ${r.snippet.replace(/(<([^>]+)>)/gi, "")}`).join('\n\n');
+                                    } else {
+                                        toolResponseContent = "No results found on Wikipedia.";
+                                    }
+                                } catch(e) {
+                                    toolResponseContent = "Error performing Wikipedia search: " + e.message;
+                                }
+                            } else {
+                                toolResponseContent = "Error: Unknown tool called.";
+                            }
+
                             const toolResponse = {
                                 role: 'tool',
-                                content: JSON.stringify({ current_datetime: now.toISOString(), formatted: now.toLocaleString() })
+                                content: toolResponseContent,
+                                name: funcName
                             };
                             activeChat.state.messages.push(toolResponse);
                             await appendSingleMessageUI(toolResponse, activeChat.state.messages.length - 1, false);
                         }
+                        
+                        requiresAnotherTurn = true;
+                        setStatus('Processing tool result...', 'normal');
+                    } else {
+                        setStatus('Connected', 'success');
                     }
-                    
-                    setStatus('Processing tool result...', 'normal');
-                    isGenerating = false; 
-                    await sendMessage(true); 
-                    return; 
-                }
-
-                setStatus('Connected', 'success');
+                } 
 
             } catch (error) {
                 if (error.name === 'AbortError') {
