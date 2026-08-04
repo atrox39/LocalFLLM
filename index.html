@@ -258,7 +258,7 @@
                 updatedAt: Date.now(),
                 state: {
                     serverUrl: 'http://127.0.0.1:11434/api/chat',
-                    model: 'llama3.1:4b',
+                    model: 'llama3.1:8b',
                     authHeaderEncrypted: '',
                     stream: true,
                     includeThinking: false, 
@@ -440,9 +440,19 @@
             const nameLabel = isUser ? 'You' : (activeChat.state.model || 'AI');
             const bgClass = isUser ? 'bg-white/5 rounded-2xl mx-4 shadow-sm' : 'bg-transparent';
 
-            let { thinking, content } = parseThinkingAndContent(msg.content || '');
-            
-            if (msg.thinking) thinking = msg.thinking; 
+            let thinking = '';
+            let content = msg.content || '';
+
+            // Si la API provee directamente la propiedad thinking, la usamos y limpiamos la etiqueta residual del content si existe
+            if (msg.thinking) {
+                thinking = msg.thinking;
+                content = content.replace(/<think>[\s\S]*?<\/think>/g, '').replace(/<think>[\s\S]*$/, '').trim();
+            } else {
+                // Fallback para modelos que inyectan el thinking directo en el content
+                const parsed = parseThinkingAndContent(content);
+                thinking = parsed.thinking;
+                content = parsed.content;
+            }
 
             let html = `
                 <div class="w-full py-5 px-4 flex justify-center border-b border-white/[0.02] ${bgClass}">
@@ -653,8 +663,13 @@
                                 if (line.trim()) {
                                     try {
                                         const data = JSON.parse(line);
-                                        if (data.message && data.message.content) {
-                                            activeChat.state.messages[activeChat.state.messages.length - 1].content += data.message.content;
+                                        if (data.message) {
+                                            if (data.message.content !== undefined) {
+                                                activeChat.state.messages[activeChat.state.messages.length - 1].content += data.message.content;
+                                            }
+                                            if (data.message.thinking !== undefined) {
+                                                activeChat.state.messages[activeChat.state.messages.length - 1].thinking = (activeChat.state.messages[activeChat.state.messages.length - 1].thinking || '') + data.message.thinking;
+                                            }
                                             updateLastMessageUI(activeChat.state.messages[activeChat.state.messages.length - 1], true);
                                         }
                                     } catch(e) {}
@@ -665,15 +680,17 @@
                     if (buffer.trim()) {
                         try {
                             const data = JSON.parse(buffer);
-                            if (data.message && data.message.content) {
-                                activeChat.state.messages[activeChat.state.messages.length - 1].content += data.message.content;
+                            if (data.message) {
+                                if (data.message.content !== undefined) activeChat.state.messages[activeChat.state.messages.length - 1].content += data.message.content;
+                                if (data.message.thinking !== undefined) activeChat.state.messages[activeChat.state.messages.length - 1].thinking = (activeChat.state.messages[activeChat.state.messages.length - 1].thinking || '') + data.message.thinking;
                             }
                         } catch(e) {}
                     }
                 } else {
                     const data = await response.json();
-                    if (data.message && data.message.content) {
-                        activeChat.state.messages[activeChat.state.messages.length - 1].content = data.message.content;
+                    if (data.message) {
+                        if (data.message.content !== undefined) activeChat.state.messages[activeChat.state.messages.length - 1].content = data.message.content;
+                        if (data.message.thinking !== undefined) activeChat.state.messages[activeChat.state.messages.length - 1].thinking = data.message.thinking;
                     }
                 }
                 
